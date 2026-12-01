@@ -10,9 +10,9 @@ People with albinism are at high risk of skin cancer, and in many parts of Rwand
 | Deliverable | Link |
 |---|---|
 | Walkthrough video | https://drive.google.com/drive/folders/1Buoqd-FdtHvaMmjD66FX_K9wzh3mYfyx?usp=sharing |
-| Technical report (link, 5 pages) | https://docs.google.com/document/d/1rRtq8FLkG8kfki29Ewr2VCMoVuEwNcr3wviql2OiA7Y/edit?usp=sharing| docs/SkinX_Technical_Report.pdf
+| Technical report (link, 5 pages) | https://docs.google.com/document/d/1rRtq8FLkG8kfki29Ewr2VCMoVuEwNcr3wviql2OiA7Y/edit?usp=sharing |
 | Android APK | releases/SkinX.apk |
-| Technical report (pdf, 5 pages) | docs/report/
+| Technical report (pdf, 5 pages) | [docs/report/SkinX_Technical_Report.pdf](docs/report/SkinX_Technical_Report.pdf) |
 
 ---
 
@@ -25,10 +25,11 @@ People with albinism are at high risk of skin cancer, and in many parts of Rwand
 5. [Installation and running](#installation-and-running)
 6. [Testing](#testing)
 7. [Model results](#model-results)
-8. [Design and code-quality notes](#design-and-code-quality-notes)
-9. [Scope status](#scope-status)
-10. [Limitations](#limitations)
-11. [Data, privacy and ethics](#data-privacy-and-ethics)
+8. [Supplementary post-defense evaluation](#supplementary-post-defense-evaluation)
+9. [Design notes](#design-notes)
+10. [Scope status](#scope-status)
+11. [Limitations](#limitations)
+12. [Privacy and ethics](#privacy-and-ethics)
 
 ---
 
@@ -48,8 +49,6 @@ People with albinism are at high risk of skin cancer, and in many parts of Rwand
 | Privacy and consent | Consent screen; no image is stored or uploaded | Yes |
 
 ## How it works
-
-Here is the whole picture, then a few notes on the parts that matter most.
 
 ```
                  ┌────────────────────────── Flutter app (mobile/) ──────────────────────────┐
@@ -71,12 +70,12 @@ Here is the whole picture, then a few notes on the parts that matter most.
 ```
 
 * **The model** is an EfficientNetB0 classifier ("target" means a cancerous or pre-cancerous lesion), shrunk to a 7.75 MiB float16 TFLite file. A second version also outputs a 7×7 activation map for the heatmap. The app tries that one first and falls back to the plain model if it can't load.
-* **The decision** is simple: a score at or above 0.37495 is Suspicious, below that is Less suspicious, and anything within 0.05 of the threshold is Cannot infer, because the model isn't sure. The threshold and margin live in JSON config files, not in the code.
-* **Chat never leaves you empty-handed.** The app works out the offline answer first, so if the internet or the backend fails, you still get that answer plus a short reason.
+* **The decision rule** first checks whether the score is within 0.05 of the threshold. If it is, the app returns Cannot infer. Otherwise, a score at or above 0.37495 returns Suspicious, and a lower score returns Less suspicious. The threshold and margin live in JSON config files, not in the code.
+* **Offline chatbot fallback.** The app retrieves the offline answer first. If the internet or backend is unavailable, it returns that answer and explains why.
 
 ## Technical requirements
 
-What you need depends on how much of the project you want to run. The app alone is the easiest.
+The requirements vary depending on which components are needed.
 
 | Component | Requirement |
 |---|---|
@@ -164,7 +163,7 @@ flutter run --dart-define-from-file=config/dev.json
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key. Never use a secret/service key in the app |
 | `SKINX_API_URL` | Backend URL. Android emulator: `http://10.0.2.2:8000`; physical phone: your computer's LAN IP, e.g. `http://192.168.1.10:8000` |
 
-To build an APK, run `flutter build apk --release`; it lands in `build/app/outputs/flutter-apk/`. Heads up: the release build is still signed with debug keys and uses the placeholder ID `com.example.skinx`, so change both before you publish it anywhere.
+To build an APK, run `flutter build apk --release`; it lands in `build/app/outputs/flutter-apk/`. The release build is still signed with debug keys and uses the placeholder ID `com.example.skinx`, so change both before you publish it anywhere.
 
 ### 3. Run the backend (optional)
 
@@ -235,7 +234,7 @@ cd mobile && flutter analyze
 
 ## Model results
 
-These are the honest numbers, weak spots included.
+The model evaluation results are summarized below.
 
 | Evaluation | Result |
 |---|---|
@@ -245,7 +244,7 @@ These are the honest numbers, weak spots included.
 | TFLite float16 vs. Keras | Max score difference 0.005, identical validation decisions, 7.75 MiB, median 10.9 ms (Colab CPU) |
 | Uncertainty margin 0.05 | Abstains on 2.7% of validation images; specificity among classified 0.851 |
 
-We compared three architectures on validation AUROC: ResNet50 0.954 (90.6 MB), MobileNetV3Large 0.952 (12.1 MB) and EfficientNetB0 0.946 (16.3 MB). We went with EfficientNetB0 because it gave the best balance of accuracy and size for a phone.
+Three architectures were compared on validation AUROC: ResNet50 0.954 (90.6 MB), MobileNetV3Large 0.952 (12.1 MB) and EfficientNetB0 0.946 (16.3 MB). EfficientNetB0 was selected for its balance of accuracy and model size for mobile deployment.
 
 
 ## Supplementary post-defense evaluation
@@ -255,10 +254,8 @@ The locked EfficientNetB0 predictions were evaluated across validation threshold
 
 ## Design notes
 
-A few choices worth knowing about if you're reading the code:
-
-* **Each folder has one job.** Screens, services, models, widgets and data are kept apart, and the decision rule (`ScreeningDecisionPolicy`) is a tiny class that knows nothing about the model or the UI, so it's easy to test.
-* **`SkinXModelService` hides the messy parts.** Interpreter setup, config checks, the heatmap fallback and background isolates all sit behind `load()`, `screen()` and `close()`.
+* **Separation of responsibilities.** Screens, services, models, widgets and data are kept separate. The decision rule (`ScreeningDecisionPolicy`) is independent of the model and UI, which supports unit testing.
+* **Model inference service (`SkinXModelService`).** Interpreter setup, config checks, the heatmap fallback and background isolates all sit behind `load()`, `screen()` and `close()`.
 * **Config over code.** Threshold, margin, input shape and heatmap layout are read from JSON and validated at load, so a retrained model doesn't need code changes.
 * **Screens take callbacks** (`onSave`, `onScreenPhoto`), which lets widget tests run without any platform plugins.
 * **Some custom algorithms.** The offline chatbot repairs typos with a one-letter-edit check, scores FAQ matches on coverage and similarity, and refuses to answer when the top two are too close. There's also a heatmap that undoes the image padding, a sliding-window rate limiter, and a sync that can't create duplicates.
@@ -279,7 +276,7 @@ A few choices worth knowing about if you're reading the code:
 ## Limitations
 
 * The model was trained on lighter-skin lesion datasets. The albinism evidence is just 33 images, and their labels come from the published sources, not from a dermatologist.
-* It misses a lot of melanomas (it caught 8 of 21 in the test split), so it must not be used for clinical decisions.
+* Melanoma sensitivity remained low, with only 8 of 21 test cases detected. The model must not be used for clinical decisions.
 * Additional functional verification was completed on one Samsung Galaxy A05s (Android 15, API 35) using a debug build. Offline image selection, inference, result display and the learning interface were observed. Multi-device release APK testing, broader performance benchmarks and iOS testing remain outstanding.
 * The backend's rate limiting is kept in memory, per process.
 * Offline Kinyarwanda answers are keyword-based and cover fewer topics than the English ones.
