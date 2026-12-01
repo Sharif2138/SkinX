@@ -1,3 +1,4 @@
+
 # SkinX
 
 **Skin-cancer screening and education for people with albinism in Rwanda, built to work without internet.**
@@ -247,6 +248,11 @@ These are the honest numbers, weak spots included.
 We compared three architectures on validation AUROC: ResNet50 0.954 (90.6 MB), MobileNetV3Large 0.952 (12.1 MB) and EfficientNetB0 0.946 (16.3 MB). We went with EfficientNetB0 because it gave the best balance of accuracy and size for a phone.
 
 
+## Supplementary post-defense evaluation
+
+The locked EfficientNetB0 predictions were evaluated across validation thresholds. The original minimum specificity of 80% was retained. The threshold of approximately 0.374953 remained preferred; at that operating point, 4/16 validation melanoma images and 8/21 previously evaluated test melanoma images were flagged. Lowering the threshold to 0.100 flagged 11/16 validation melanoma images but reduced specificity to 39.62%. No model or application threshold was changed. This retrospective analysis is not independent clinical validation.
+
+
 ## Design notes
 
 A few choices worth knowing about if you're reading the code:
@@ -274,7 +280,7 @@ A few choices worth knowing about if you're reading the code:
 
 * The model was trained on lighter-skin lesion datasets. The albinism evidence is just 33 images, and their labels come from the published sources, not from a dermatologist.
 * It misses a lot of melanomas (it caught 8 of 21 in the test split), so it must not be used for clinical decisions.
-* Benchmarks on real phones and testing on iOS still need to be done.
+* Additional functional verification was completed on one Samsung Galaxy A05s (Android 15, API 35) using a debug build. Offline image selection, inference, result display and the learning interface were observed. Multi-device release APK testing, broader performance benchmarks and iOS testing remain outstanding.
 * The backend's rate limiting is kept in memory, per process.
 * Offline Kinyarwanda answers are keyword-based and cover fewer topics than the English ones.
 
